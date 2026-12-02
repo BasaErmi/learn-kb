@@ -1,9 +1,9 @@
 # 当前状态
 
-最后更新：2026-11-27
+最后更新：2026-12-02
 
 ## 进行中
-- 新增《NSVQ》专题（概念类，短篇，无复习区），等待 Guanlin 阅读反馈；《VQ-VAE》《LAPO》《LAPA》《UniVLA》已发布。
+- 新增《Attention Pooling》专题（概念类，短篇，无复习区），等待 Guanlin 阅读反馈；《NSVQ》《VQ-VAE》《LAPO》《LAPA》《UniVLA》已发布。
 - 《交叉熵》专题等待 Guanlin 阅读反馈。已发布 Softmax、CFG、LDM 三个专题：https://basaermi.github.io/learn-kb/
 - 知识库已按“领域树 + 标签 + 前置关系”组织（ADR-003）
 

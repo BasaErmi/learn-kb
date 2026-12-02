@@ -10,7 +10,7 @@ export const areas: Area[] = [
   {
     id: 'ml-basics',
     title: '机器学习基础',
-    subs: [{ id: 'prob-output', title: '概率输出与损失' }],
+    subs: [{ id: 'prob-output', title: '概率输出与损失' }, { id: 'modules', title: '网络模块' }],
   },
   {
     id: 'generative',

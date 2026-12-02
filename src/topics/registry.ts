@@ -8,6 +8,7 @@ import { meta as lapaMeta } from './lapa/meta'
 import { meta as univlaMeta } from './univla/meta'
 import { meta as vqvaeMeta } from './vq-vae/meta'
 import { meta as nsvqMeta } from './nsvq/meta'
+import { meta as attnPoolMeta } from './attention-pooling/meta'
 
 export interface TopicStep { id: string; title: string }
 export interface TopicMeta {
@@ -38,6 +39,7 @@ export const topics: Topic[] = [
   { ...univlaMeta, load: () => import('./univla/index.mdx') },
   { ...vqvaeMeta, load: () => import('./vq-vae/index.mdx') },
   { ...nsvqMeta, load: () => import('./nsvq/index.mdx') },
+  { ...attnPoolMeta, load: () => import('./attention-pooling/index.mdx') },
 ]
 
 export function findTopic(slug: string): Topic | undefined {

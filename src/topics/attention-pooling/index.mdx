@@ -1,0 +1,177 @@
+import { PoolCompareFigure, AttnPoolFigure, MapHeadFigure, UsageFigure, PolicyReadoutFigure, DecisionFigure } from './demos/Figures'
+
+<section id="overview" className="kb-section">
+
+## 总览与记号
+
+<KeyPoint>
+
+$$
+s_i = \frac{q^\top k_i}{\sqrt{d}}, \qquad \alpha_i = \frac{\exp(s_i)}{\sum_{j=1}^{N} \exp(s_j)}, \qquad z = \sum_{i=1}^{N} \alpha_i\, v_i
+$$
+
+Attention pooling 用一个可学习的 query $q$ 去 attend 所有输入，按 softmax 权重把 $N$ 个向量加权平均成一个。它是介于 mean pooling（等权）和 max pooling（硬选择）之间的软选择。单头点积是其核心形式，MAP head 是现在常用的形式，两者核心思想完全一样。
+
+</KeyPoint>
+
+池化要把一组向量（token、patch、时间步、集合元素）合成一个向量。本条目主要分三块：先看最基本的单头形式，再看现在通用的 MAP head，最后按需求看什么时候用、接在哪里。
+
+<Roadmap legend={{ goal: '原理', basis: '实战', core: '应用' }} nodes={[
+  { id: 'step-1', label: '核心形式', sub: '可学习 query 的加权平均', kind: 'goal' },
+  { id: 'step-2', label: 'MAP head', sub: '多头 + LN + MLP 残差', kind: 'basis' },
+  { id: 'step-3', label: '怎么用', sub: '1 个、M 个、任务条件 query', kind: 'core' },
+]} />
+
+<Notation>
+
+| 记号 | 含义 |
+| --- | --- |
+| $x_1, \dots, x_N$ | 输入的 $N$ 个特征，$x_i \in \mathbb{R}^d$ |
+| $q$ | 可学习的 query，是模型参数，不依赖输入 |
+| $k_i = W_K x_i$，$v_i = W_V x_i$ | key 和 value |
+| $s_i$，$\alpha_i$ | 打分和 softmax 后的权重，$\alpha_i \ge 0$，$\sum_i \alpha_i = 1$ |
+| $z$ | 池化输出，一个 $d$ 维向量 |
+| $M$ | query 的个数；$M > 1$ 时输出 $M$ 个 token |
+
+</Notation>
+
+</section>
+
+<Step id="step-1" n={1} title="核心形式" gist="引入一个可学习的 query，和每个输入的 key 做缩放点积，softmax 成权重，再对 value 加权平均。与 query 匹配的元素拿到大权重，无关元素被压低。">
+
+<KeyPoint>
+
+$$
+z = \sum_{i=1}^{N} \alpha_i\, v_i, \qquad \alpha_i = \mathrm{softmax}_i\Big(\frac{q^\top W_K x_i}{\sqrt{d}}\Big)
+$$
+
+$q$ 学到的是“这个任务关心什么样的特征”。权重由数据决定、可以学习，也可以直接可视化；对输入顺序置换不变，天然支持变长输入（配合 padding mask）。
+
+</KeyPoint>
+
+<Detail>
+
+### 三种池化
+
+<PoolCompareFigure />
+
+| 方法 | 聚合方式 | 可学习 | 问题 |
+| --- | --- | --- | --- |
+| Mean pooling | 等权平均 | 否 | 关键信号被大量无关元素稀释 |
+| Max pooling | 逐维取最大 | 否 | 硬选择，丢信息，梯度稀疏 |
+| Attention pooling | 数据决定的加权平均 | 是 | 多一些参数，可能过拟合或注意力塌缩 |
+
+### 计算流程
+
+<AttnPoolFigure />
+
+权重就是对打分做 <Ref topic="softmax" to="overview">softmax</Ref>：分数很接近时 softmax 很平，结果接近 mean pooling；某个分数远大于其他时 softmax 很尖，结果接近硬选择。除以 $\sqrt{d}$ 是为了不让点积随维度变大，把 softmax 推进饱和区。
+
+### 主要变体
+
+- **Additive / MLP 打分**（Bahdanau 风格）：$s_i = w^\top \tanh(W x_i + b)$，不区分 query 和 key；gated 版本再乘一个 sigmoid 门（ABMIL）。
+- **多头**：每个头一个 query，各学一种关注模式，再拼接。
+- **多 query**：$M$ 个 query 输出 $M$ 个向量，把 $N$ 个 token 压成 $M$ 个（Set Transformer 的 PMA、Perceiver、Q-Former）。
+- **[CLS] token**：可以看作隐式的 attention pooling，在每层 self-attention 里汇聚信息；显式 attention pooling 只在最后做一次 cross-attention，更轻量。
+
+</Detail>
+
+</Step>
+
+<Step id="step-2" n={2} title="常用形式：MAP head" gist="现在通用的写法是“可学习 query + 多头 cross-attention + LayerNorm + MLP 残差”，相当于去掉 self-attention、只把 query 换成参数的 Transformer block。">
+
+<KeyPoint>
+
+$$
+z' = \mathrm{MHA}\big(q,\ \mathrm{LN}(X),\ \mathrm{LN}(X)\big), \qquad z = z' + \mathrm{MLP}\big(\mathrm{LN}(z')\big)
+$$
+
+和单头公式比，多了三样：标准多头注意力、输入前的 LayerNorm、聚合后的 MLP 残差。代表是 SigLIP / big_vision 里的 MAP（Multihead Attention Pooling）head。
+
+</KeyPoint>
+
+<Detail>
+
+<MapHeadFigure />
+
+### 每个组件为什么这样设计
+
+| 组件 | 作用 | 去掉会怎样 |
+| --- | --- | --- |
+| 可学习 query | 编码“任务关心什么”，与输入无关，所有样本共享 | 换成输入均值就是 CLIP 式 query，聚合更依赖全局外观 |
+| 多头 | 每个头一个子空间、一种关注模式 | 单头只有一种权重分布，容易塌缩到少数 token |
+| key / value 前的 LN | 对齐 backbone 输出的尺度，稳定 $q^\top k$ 的范围 | 冻结 backbone 时尤其明显，softmax 容易过尖或过平 |
+| MLP 残差 | 聚合后再做一次非线性变换 | 输出只是 value 的线性组合，表达力受限 |
+| $1/\sqrt{d}$ 缩放 | 防止点积随维度增大、softmax 饱和 | 梯度变小，注意力过早变成硬选择 |
+
+query 本身不做 LayerNorm，也不加位置编码；位置信息由 backbone 的 token 自带。
+
+### 常见变体与超参
+
+- **query 来源**：可学习参数（SigLIP MAP）；输入的空间均值加位置编码（CLIP AttentionPool2d）；由任务、语言或目标生成（条件 query，见<Ref to="step-3">第 3 步</Ref>）。
+- **query 数**：1 个得到全局向量；$M$ 个得到 $M$ 个 token，参数形状从 $(1, 1, D)$ 变成 $(1, M, D)$，结构不变。
+- **层数**：做全局表示 1 层就够；做 token 压缩常堆 2–6 层“cross-attn + FFN”，有时 query 之间再加 self-attention（Q-Former、Perceiver Resampler）。
+- **常用超参**：头数和 backbone 一致（ViT-B 取 12）；query 初始化 std 0.02；MLP 扩展比 4；输出维度和 backbone 相同，下游再投影。
+
+</Detail>
+
+</Step>
+
+<Step id="step-3" n={3} title="什么时候用、怎么接" gist="要一个全局向量用 1 个 query，要降 token 数用 M 个 query，要按任务读出信息就让 query 依赖任务。共同前提：有用的信息只集中在部分元素上，等权平均会把它稀释。">
+
+<KeyPoint>
+
+| 需求 | query 数 | 输出 | 接在哪里 | 典型例子 |
+| --- | --- | --- | --- | --- |
+| 全局表示 / 分类 / 检索 | 1 | 一个向量 | backbone 末端 | SigLIP、CLIP AttentionPool2d |
+| 冻结特征评估 | 1 或少量 | 一个向量 | 冻结 backbone 上 | V-JEPA 的 attentive probe |
+| Token 压缩 | $M$ | $M$ 个 token | 编码器和 LLM 之间 | Perceiver Resampler、Q-Former |
+| Policy 读出 | 1、若干或任务条件 | 动作相关特征 | 观测编码和 action head 之间 | Octo、ACT |
+
+</KeyPoint>
+
+<Detail>
+
+<UsageFigure />
+
+### 全局表示：分类、检索、对比学习
+
+下游只接受一个向量时用。比 mean / CLS 好在三点：目标只占图像一小块时，GAP 会被背景 patch 稀释；CLS token 要在每层同时做聚合和表征，显式 pooling 把聚合单独交给一个模块；对比学习里，可学习的聚合能自己决定图像的哪部分对应这段文本。接法是去掉（或不用）CLS，取最后一层全部 token，接 1 个 query 的 MAP head，再接分类层或投影层。
+
+目标占满画面的分类、已有 CLS 的标准 ViT 从头训练，GAP / CLS 通常够用。
+
+### 冻结特征评估：attentive probing
+
+MAE、JEPA 这类方法训练时没有 CLS 级的全局目标，语义分散在各个 patch 上，mean pooling 加 linear probe 会严重低估它们；DINO、CLIP 这类对比方法天然有好的全局 token，两类方法在 linear probe 下比并不公平。做法是冻结 backbone，只训一个 attention pooling（常为 MAP 结构）加线性分类器；视频任务里 pooling 同时在空间和时间上做选择。比较不同方法时要用相同的 probe 配置和训练轮数。
+
+### Token 压缩：$N$ 个变成固定 $M$ 个
+
+高分辨率图像、多帧视频、多相机、超长或多模态输入会产生太多 token。只压成 1 个会丢空间结构和多个物体的信息，$M$ 个 query 能各管一块内容。做法是 $M$ 个 query 做 2–6 层 cross-attention（有时 query 之间加 self-attention），输出 $M$ 个 token 再投影到下游维度；视频里加时间位置编码保留时序。$M$ 常取 32、64 或 128，OCR、细粒度定位需要更大。例子：Flamingo 的 Perceiver Resampler 压成 64 个，BLIP-2 的 Q-Former 用 32 个。
+
+VLM 里这条路线现在不是主流：MLP projector 保留全部 token、细节更完整，要降 token 也常用 pixel shuffle 或简单的空间 pooling。视频和超长输入里，learnable query 压缩仍然常见。
+
+### Policy 读出：只读和决策相关的部分
+
+机器人模型的输入有多相机图像、语言、本体状态和历史帧，动作头只需要和当前决策相关的部分。夹爪附近、目标物体通常只占少量 token，mean pooling 会把光照、背景、干扰物的变化直接混进动作特征。
+
+<PolicyReadoutFigure />
+
+例子：Octo 在观测和任务 token 后接 readout token，连续动作头用 MAP 式 pooling 汇聚 readout 再做扩散去噪；ACT 用 DETR 式 action query 输出动作 chunk；<Ref topic="univla" to="step-5">UniVLA 的动作解码器</Ref>用两次 attention pooling，先汇聚视觉，再把视觉向量加到 query 上去读潜动作。Slot Attention 这类 object-centric 方法可以看作带竞争机制的多 query pooling。
+
+实用上：把 $\alpha$ reshape 回各相机的空间网格可视化，检查模型是否盯着夹爪和目标；多相机可以每个相机单独 pooling 再融合，也可以所有 token 一起 pooling，让模型自己分配视角权重。
+
+### 怎么选
+
+<DecisionFigure />
+
+| 问题 | 表现 | 对策 |
+| --- | --- | --- |
+| 小数据集过拟合 | 训练集涨、验证集掉 | 减少头数或 query 数，加 dropout，和 mean pooling 对比 |
+| 注意力塌缩 | $\alpha$ 几乎全集中在一个元素 | 多头或多 query，加注意力熵正则，调 softmax 温度 |
+| 注意力过平 | $\alpha$ 接近均匀，效果和 mean 一样 | 检查是否除了 $\sqrt{d}$、LN 的位置，增大学习率或训练轮数 |
+| 训练初期不稳定 | loss 抖动或发散 | query 小方差初始化（std 0.02），key / value 先做 LayerNorm |
+| 多 query 学成一样 | $M$ 个输出高度相似 | query 正交初始化，或在 query 之间加 self-attention、多样性正则 |
+
+</Detail>
+
+</Step>

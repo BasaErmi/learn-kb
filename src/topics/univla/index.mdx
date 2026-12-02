@@ -288,7 +288,7 @@ $$
 
 <DecoderFigure />
 
-- 取 VLM 最后一层的视觉隐状态 $E_v$ 和潜动作隐状态 $E_a$，做两次 attention pooling，$q_v$、$q_a$ 是可学习的 query。视觉向量加到 query 上去读潜动作。
+- 取 VLM 最后一层的视觉隐状态 $E_v$ 和潜动作隐状态 $E_a$，做两次 <Ref topic="attention-pooling" to="overview">attention pooling</Ref>，$q_v$、$q_a$ 是可学习的 query。视觉向量加到 query 上去读潜动作。
 - $E_a'$ 经线性层直接输出 action chunk，输出维度等于动作维度乘以 chunk 长度，真机上 chunk 为 12。真机另加本体状态 MLP，整个头约 12.6M 参数。
 - **训练**：VLM 用 LoRA，可训练参数约 123M；损失是潜动作 token 交叉熵加动作 L1，需要目标机器人的少量真实动作。
 - **为什么推理时仍要生成离散 token**：一是要自回归生成才能得到后面位置的隐状态，二是它要作为下一步的历史输入。

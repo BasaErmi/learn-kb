@@ -6,7 +6,7 @@ export const meta: TopicMeta = {
   summary: '在 DINOv2 特征空间里学潜动作，并用两阶段语言条件把“语言解释不了的变化”和任务相关的变化分到两套码本里；VLM 只学 task-centric 潜动作（$16^4$ 种），再用约 12.6M 参数的解码头适配到具体机器人。',
   area: 'embodied/latent-action',
   tags: ['VLA', '模仿学习', '向量量化', '世界模型'],
-  prereqs: ['lapa'],
+  prereqs: ['lapa', 'attention-pooling'],
   updated: '2026-11-24',
   steps: [
     { id: 'overview', title: '总览与记号' },

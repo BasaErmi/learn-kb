@@ -1,5 +1,14 @@
 # 变更日志
 
+## [2026-12-02] - Changed
+- Attention Pooling 第 2 步的 MAP head 图重画得更细：输入过 LN 后投影并按头切分，每个头单独打分、softmax、加权求和（各头的权重分布不同），拼接后经 $W_O$ 得到 $z'$；后半段 LN + MLP 残差单独成一行。
+
+## [2026-12-02] - Added
+- 新专题《Attention Pooling：用可学习 query 做加权平均》（`attention-pooling`，新子领域“机器学习基础 › 网络模块”，标签：注意力，前置 Softmax）。按笔记精简成 3 步：核心形式 → 常用形式 MAP head → 什么时候用、怎么接；不加复习区和交互演示。
+  - 6 张 SVG：三种池化的权重对比（示意）、单头 attention pooling 计算流程、MAP head 结构、四种常见接法、policy 读出的三种形态、选择接法的五个问题。
+  - UniVLA 第 5 步的动作解码器链到本专题，UniVLA 的前置专题加上它。
+  - 相关文件：`src/topics/attention-pooling/`、`tests/e2e/attention-pooling.spec.ts`、`src/topics/taxonomy.ts`、`src/topics/registry.ts`、`src/topics/registry.test.ts`、`src/topics/univla/`、`scripts/publish-exclude.txt`。
+
 ## [2026-11-27] - Changed
 - NSVQ：去掉二维交互演示和它的计算库；第 3 步按“先算 $\partial\mathcal{L}/\partial r$、再看 $r$ 怎么随 $c$ 和 $z$ 变”两步重写，加一张示意图（码字和 $z$ 各往哪动）和一张对照表（码字、编码器的两项各相当于 VQ-VAE 里的哪一项）。
 

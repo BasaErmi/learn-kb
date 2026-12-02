@@ -189,7 +189,7 @@ $$
 
 <Aside title="NSVQ 为什么可导">
 
-整条路上没有 argmin 挡着：$\hat d_1$ 对 $d_1$ 和码字 $z_1$ 都可导，同一个重建损失既训练编码器，又把码字拉向数据、把数据拉向码字，不需要 straight-through，也不需要单独的 codebook loss 和 commitment loss。训练早期还会把长期没被选中的码字重新初始化，码本只有 8 个时这一点尤其重要。梯度的具体推导和与 EMA 码本的对比，留给以后单独的 NSVQ 条目。
+整条路上没有 argmin 挡着：$\hat d_1$ 对 $d_1$ 和码字 $z_1$ 都可导，同一个重建损失既训练编码器，又把码字拉向数据、把数据拉向码字，不需要 straight-through，也不需要单独的 codebook loss 和 commitment loss。训练早期还会把长期没被选中的码字重新初始化，码本只有 8 个时这一点尤其重要。梯度的具体推导见 <Ref topic="nsvq" to="step-3">NSVQ 第 3 步</Ref>。
 
 </Aside>
 

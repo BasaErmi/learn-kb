@@ -1,5 +1,14 @@
 # 变更日志
 
+## [2026-11-27] - Changed
+- NSVQ：去掉二维交互演示和它的计算库；第 3 步按“先算 $\partial\mathcal{L}/\partial r$、再看 $r$ 怎么随 $c$ 和 $z$ 变”两步重写，加一张示意图（码字和 $z$ 各往哪动）和一张对照表（码字、编码器的两项各相当于 VQ-VAE 里的哪一项）。
+
+## [2026-11-27] - Added
+- 新专题《NSVQ：用噪声替代向量量化》（`nsvq`，生成模型 › 自编码器与离散表示，前置 VQ-VAE）。按笔记精简成 4 步：要解决的问题 → 用噪声替代量化 → 梯度怎么流 → 理解要点与对比；不加复习区。
+  - 5 张 SVG：VQ-VAE + STE 与 NSVQ 的梯度路径对比、噪声的几何（$c$ 在噪声圆上）、训练与推理、计算图与各节点收到的梯度、噪声随训练收缩（示意）。
+  - LAPA 的 NSVQ 旁注改为链到 NSVQ 第 3 步，LAPA 的前置专题加上 NSVQ；VQ-VAE 第 7 步提到 NSVQ 处加链接。
+  - 相关文件：`src/topics/nsvq/`、`tests/e2e/nsvq.spec.ts`、`src/topics/registry.ts`、`src/topics/lapa/`、`src/topics/vq-vae/index.mdx`、`scripts/publish-exclude.txt`。
+
 ## [2026-11-26] - Changed
 - VQ-VAE 第 3 步：STE 前向 / 反向图重画，前向和反向按列对齐，反向在量化处分成“链式法则乘 0”和“STE 乘 $I$”两路；新增交互演示“把量化误差看成噪声”，对比直线梯度 $\mathcal{L}'(z_e)$ 与 STE 梯度 $\mathcal{L}'(z_q)$，并画出 $\varepsilon(z_e)$ 的锯齿，码字越密两者越接近。
 - VQ-VAE 第 3 步的 STE 演示重做：链式法则和 STE 两条道从同一起点并排走，每条道画出反向用的斜率（0 对比 1）、这一步的梯度计算和 $z_e$ 的去向；正文在演示前补一句说明要看什么。

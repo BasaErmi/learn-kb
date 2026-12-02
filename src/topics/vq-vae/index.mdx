@@ -608,7 +608,7 @@ $$
 - **VQ-VAE-2**：一张网格既管全局又管细节太吃力，拆成两层：$256 \times 256$ 的图，顶层 $32 \times 32$ 管全局结构，底层 $64 \times 64$ 管局部细节并以顶层为条件，各有码本，$p(z_{\text{top}}, z_{\text{bottom}}) = p(z_{\text{top}})\,p(z_{\text{bottom}} \mid z_{\text{top}})$。
 - **VQGAN**：MSE 会把细节平均掉，重建损失换成 $L_1$ 加感知损失（LPIPS）加 PatchGAN 对抗损失，码本损失和 commitment 不变；先验换成 Transformer，“tokenizer + 自回归”的范式由此成型。
 - **LDM**：自编码器继承 VQGAN 的训练方式，先验换成扩散模型。它的 VQ 版本在量化**之前**的连续 $z_e$ 上做扩散，量化层算作解码器的第一步，见 <Ref topic="ldm" to="vq-reg">LDM 的 VQ-reg</Ref>。
-- **LAPA**：第一阶段的 LAQ 是一个条件 VQ-VAE，编码器看当前帧和未来帧，解码器以当前帧和离散潜在动作重建未来帧，用 NSVQ 代替 STE，见 <Ref topic="lapa" to="step-2">LAPA 第 2 步</Ref>。
+- **LAPA**：第一阶段的 LAQ 是一个条件 VQ-VAE，编码器看当前帧和未来帧，解码器以当前帧和离散潜在动作重建未来帧，用 <Ref topic="nsvq" to="overview">NSVQ</Ref> 代替 STE，见 <Ref topic="lapa" to="step-2">LAPA 第 2 步</Ref>。
 
 </Detail>
 

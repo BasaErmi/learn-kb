@@ -1,0 +1,229 @@
+import { CompareFigure, GeometryFigure, TrainInferFigure, GradGraphFigure, PullFigure, ShrinkFigure } from './demos/Figures'
+
+<section id="overview" className="kb-section">
+
+## 总览与记号
+
+<KeyPoint>
+
+$$
+\hat z = z + \|z - c\| \cdot \frac{v}{\|v\|}, \qquad v \sim \mathcal{N}(0, I)
+$$
+
+NSVQ（Noise Substitution in Vector Quantization，Vali & Bäckström，2022）训练时不把 $z$ 换成码字 $c$，而是给 $z$ 加一个**模长等于真实量化误差、方向随机**的噪声。误差模长对 $z$ 和 $c$ 都可导，于是只用重建损失就能同时训练编码器和码本。
+
+</KeyPoint>
+
+<Ref topic="vq-vae" to="overview">VQ-VAE</Ref> 用 STE 让梯度穿过量化，再加 codebook loss 和 commitment loss 训练码本。NSVQ 换了一种思路：量化本身不可导，那就在训练时用一个“同样大小的扰动”去模拟它，让重建损失直接管到码本。下面依次看它要解决的问题、具体做法、梯度怎么流，以及该怎么理解它。
+
+<Roadmap legend={{ goal: '问题', basis: '方法', core: '理解' }} nodes={[
+  { id: 'step-1', label: '要解决的问题', sub: 'STE 和码本的梯度', kind: 'goal' },
+  { id: 'step-2', label: '噪声替代', sub: '模长真实、方向随机', kind: 'basis' },
+  { id: 'step-3', label: '梯度怎么流', sub: '经由误差模长 $r$', kind: 'basis' },
+  { id: 'step-4', label: '理解与对比', sub: '和 STE、FSQ', kind: 'core' },
+]} />
+
+<Notation>
+
+| 记号 | 含义 |
+| --- | --- |
+| $z$ | 编码器输出，量化前的连续向量 |
+| $c$ | 离 $z$ 最近的码字，$c = \arg\min_k \Vert z - c_k\Vert$ |
+| $e$，$r$ | 量化误差 $e = z - c$ 和它的模长 $r = \Vert e\Vert$ |
+| $u$ | 随机方向 $u = v / \Vert v\Vert$，$v \sim \mathcal{N}(0, I)$，在超球面上均匀分布 |
+| $\hat z$ | 训练时送进解码器的输入，$\hat z = z + r \cdot u$ |
+| $g$ | 解码器回传给 $\hat z$ 的梯度，$g = \partial\mathcal{L}/\partial\hat z$ |
+
+</Notation>
+
+</section>
+
+<Step id="step-1" n={1} title="要解决的问题" gist="VQ-VAE 的 STE 在 $c$ 处求梯度、却用在 $z$ 上，两者相距较远时不准；码本拿不到重建梯度，只能靠额外的 codebook loss 和 commitment（还要调 $\beta$），更新方向和下游目标没有直接联系，也容易坍塌。">
+
+<KeyPoint>
+
+标准 VQ-VAE 有两个问题：
+
+1. **STE 不准**：反向时假装量化不存在，梯度在 $c$ 处算、却用在 $z$ 上，两者相距较远时偏差大。
+2. **码本拿不到重建梯度**：只能靠额外的 codebook loss 和 commitment loss，还要调 $\beta$；码本的更新方向和下游目标没有直接联系，而且容易 codebook collapse。
+
+</KeyPoint>
+
+<Detail>
+
+<CompareFigure />
+
+两个问题都出在同一处：最近邻量化 $c = \arg\min_k \|z - c_k\|$ 不可导。<Ref topic="vq-vae" to="step-3">VQ-VAE 的 STE</Ref> 只解决了“编码器有梯度”，代价是梯度在错误的位置求出来；码本则完全绕开了重建损失，靠 <Ref topic="vq-vae" to="step-4">codebook loss 和 commitment</Ref> 这两项辅助损失去学。
+
+NSVQ 想做的是：找一个可导的东西来代替量化，让重建损失一条路同时管到编码器和码本。
+
+</Detail>
+
+</Step>
+
+<Step id="step-2" n={2} title="用噪声替代量化" gist="训练时把量化换成 $\hat z = z + r \cdot u$：模长 $r$ 等于真实量化误差，方向 $u$ 在超球面上均匀随机。推理时不加噪声，直接用硬量化的码字。">
+
+<KeyPoint>
+
+$$
+\hat z = z + r \cdot u, \qquad r = \|z - c\|, \qquad u = \frac{v}{\|v\|},\ v \sim \mathcal{N}(0, I)
+$$
+
+训练时解码器看到的是以 $z$ 为圆心、半径等于量化误差的球面上随机一点，只用重建损失训练；推理时直接用 $c$ 和它的编号。
+
+</KeyPoint>
+
+<Detail>
+
+### 做法
+
+1. 照常找最近邻码字：$c = \arg\min_k \|z - c_k\|$；
+2. 计算量化误差的模长 $r = \|z - c\|$，它对 $z$ 和 $c$ 都可导；
+3. 采样 $v \sim \mathcal{N}(0, I)$ 并归一化，得到超球面上均匀分布的方向 $u$；
+4. 送进解码器的是 $\hat z = z + r \cdot u$，只用重建损失训练；
+5. 周期性地把长期没被选中的码字重新初始化到常用码字附近，维持码本利用率；
+6. 推理时不加噪声，直接用硬量化的 $c$ 和编号。
+
+<GeometryFigure />
+
+### 训练和推理
+
+<TrainInferFigure />
+
+训练时 $c$ 只用来算 $r$，并不直接送进解码器；推理时解码器拿到的才是 $c$。两者到 $z$ 的距离完全相同，只是方向不同，第 4 步会回到这一点。
+
+</Detail>
+
+</Step>
+
+<Step id="step-3" n={3} title="梯度怎么流" gist="$\hat z = z + r \cdot u$ 里，码字 $c$ 只出现在半径 $r$ 里，方向 $u$ 当常数。所以梯度只问一件事：半径大一点，重建是更好还是更差（$\partial\mathcal{L}/\partial r$）。如果更差，就缩小半径，让 $c$ 和 $z$ 沿连线互相靠近。">
+
+<KeyPoint>
+
+$$
+\frac{\partial \mathcal{L}}{\partial r} = u^\top g, \qquad \frac{\partial \mathcal{L}}{\partial c} = -\frac{e}{r}\cdot\frac{\partial \mathcal{L}}{\partial r}, \qquad \frac{\partial \mathcal{L}}{\partial z} = g + \frac{e}{r}\cdot\frac{\partial \mathcal{L}}{\partial r}
+$$
+
+$c$ 只能通过半径 $r$ 影响损失。量化误差拖累重建时（$\partial\mathcal{L}/\partial r > 0$），梯度下降会缩小 $r$：$c$ 沿连线移向 $z$，$z$ 也沿连线移向 $c$，力度都由重建损失决定。所以不需要 codebook loss，也不用调 $\beta$。
+
+</KeyPoint>
+
+<Detail>
+
+### 梯度只能经过半径 $r$
+
+$\hat z = z + r \cdot u$ 由三样东西组成：
+
+- **$z$**：直接出现，梯度可以直接回到编码器；
+- **$r = \|z - c\|$**：同时依赖 $z$ 和 $c$，是码字唯一的入口；
+- **$u$**：随机采样出来的方向，反向传播时当作常数，不传梯度。
+
+<GradGraphFigure />
+
+所以只要回答“$r$ 变一点，损失怎么变”，再看“$r$ 怎么随 $z$ 和 $c$ 变”，两步一乘就是梯度。
+
+### 第一步：半径变大，重建是变好还是变差
+
+记 $g = \partial\mathcal{L}/\partial\hat z$，它是解码器回传的梯度，$-g$ 指向“$\hat z$ 往哪挪能让重建更好”。半径 $r$ 增大一点，$\hat z$ 就沿 $u$ 往外挪一点，损失的变化就是 $g$ 在 $u$ 上的投影：
+
+$$
+\frac{\partial \mathcal{L}}{\partial r} = u^\top g
+$$
+
+一般来说量化误差越大、重建越差，所以 $\partial\mathcal{L}/\partial r > 0$。
+
+<Aside title="单次采样的符号是随机的">
+
+单个样本里 $u^\top g$ 可正可负，取决于这一次 $u$ 恰好朝哪边。对方向取平均后它才稳定为正（例如损失是平方误差时，平均值是 $2r$）。所以单次的梯度方向会来回摆，这就是 NSVQ 梯度方差比 STE 大的原因，维度越高越明显。
+
+</Aside>
+
+### 第二步：半径怎么随 $c$ 和 $z$ 变
+
+$r = \|z - c\|$ 是两点之间的距离。$c$ 往远离 $z$ 的方向挪，距离增加得最快；$z$ 往远离 $c$ 的方向挪也一样。写成单位向量：
+
+$$
+\frac{\partial r}{\partial c} = -\frac{e}{r}\ \ (\text{从 } z \text{ 指向 } c), \qquad \frac{\partial r}{\partial z} = \frac{e}{r}\ \ (\text{从 } c \text{ 指向 } z), \qquad e = z - c
+$$
+
+### 两步合起来：码字和编码器各往哪动
+
+$$
+\frac{\partial \mathcal{L}}{\partial c} = -\frac{e}{r}\cdot\frac{\partial \mathcal{L}}{\partial r}, \qquad \frac{\partial \mathcal{L}}{\partial z} = \underbrace{g}_{\text{直接那条路}} + \underbrace{\frac{e}{r}\cdot\frac{\partial \mathcal{L}}{\partial r}}_{\text{经过 } r \text{ 的那条路}}
+$$
+
+<PullFigure />
+
+| | 收到的梯度 | 梯度下降时往哪动 | 相当于 VQ-VAE 里的 |
+| --- | --- | --- | --- |
+| 码字 $c$ | $-\frac{e}{r}\cdot\frac{\partial \mathcal{L}}{\partial r}$ | 沿连线移向 $z$，力度 $\frac{\partial \mathcal{L}}{\partial r}$ | codebook loss |
+| 编码器 $z$，第二项 | $\frac{e}{r}\cdot\frac{\partial \mathcal{L}}{\partial r}$ | 沿连线移向 $c$，力度相同 | commitment loss |
+| 编码器 $z$，第一项 | $g$ | 往重建更好的方向 | STE 复制过来的重建梯度 |
+
+区别在于力度：VQ-VAE 里 codebook loss 和 commitment 的力度只看距离，和重建好不好无关，$\beta$ 还得手调；NSVQ 里力度就是 $\partial\mathcal{L}/\partial r$，**量化误差对重建影响越大，拉得越用力**，码本学到的是“怎样减小量化误差才能让重建更好”。
+
+<Aside title="第一项为什么比 STE 准">
+
+STE 用的是解码器在 $c$ 处的梯度，NSVQ 用的是在 $\hat z$ 处的。两者离 $z$ 一样远（都是 $r$），区别在方向：$c$ 固定在一侧，STE 的偏差总朝同一个方向；$u$ 在球面上均匀分布、$\mathbb{E}[u] = 0$，对方向取平均后一阶偏差相互抵消。
+
+</Aside>
+
+</Detail>
+
+<Pitfall title="码本的梯度来自模长，不是方向">
+
+码本能拿到梯度，靠的是半径 $\|z - c\|$ 依赖于 $c$；随机方向 $u$ 只是采样值，不传梯度。如果把半径也换成一个和 $c$ 无关的常数，码本就又收不到重建梯度了。
+
+</Pitfall>
+
+</Step>
+
+<Step id="step-4" n={4} title="理解要点与对比" gist="噪声替代的主要目的是让量化可导，解码器变鲁棒是附带效果。噪声幅度严格等于真实量化误差，并随训练自动变小，但方向和推理时的 $c$ 始终不同。相比 STE：码本直接由重建驱动、不用调 β，代价是梯度方差更大。">
+
+<KeyPoint>
+
+- **主要目的是让量化可导**，解码器对扰动更鲁棒是附带效果，不是数据增强式的设计初衷。
+- **噪声幅度严格等于真实量化误差**，训练时解码器面对的扰动大小，和推理时用 $c$ 替代 $z$ 的偏差一致。
+- **噪声随训练自动变小**，但方向上始终是“覆盖”而不是“对齐”。
+
+</KeyPoint>
+
+<Detail>
+
+### 训练和推理为什么能衔接
+
+<ShrinkFigure />
+
+- 噪声幅度就是真实的量化误差 $r$，所以训练时扰动的**大小**和推理时用 $c$ 代替 $z$ 的偏差完全一致。
+- 码本和编码器越贴合，$r$ 越小，到训练后期 $\hat z$ 已经很接近 $c$，推理时直接换成 $c$ 才不会出问题。
+- 但**方向上有 mismatch**：训练时解码器见到的是以 $z$ 为中心、半径 $r$ 的球面上的随机点，$c$ 只是其中一个特定方向。这是“覆盖”而不是“精确对齐”，$r$ 较大时可能有性能损失。
+
+<Aside title="解码器输出不一定是图像">
+
+在潜在动作模型（LAM）里，解码器通常是根据当前帧和量化后的潜在动作去预测下一帧，NSVQ 量化的是潜在动作。
+
+</Aside>
+
+### 和 STE 的对比
+
+| | NSVQ | VQ-VAE（STE） |
+| --- | --- | --- |
+| 码本的梯度来源 | 重建损失（经由误差模长） | 单独的 codebook loss |
+| 额外损失和超参 | 无 | commitment loss + $\beta$ |
+| 编码器的梯度 | 在 $\hat z$ 处计算，平均下来较准 | 在 $c$ 处计算后复制，有偏 |
+| 梯度方差 | 较大（随机方向），高维更明显 | 较小 |
+| 防止坍塌 | 仍需码本替换 | 需要 EMA、重启等技巧 |
+
+### 用在哪里
+
+<Ref topic="lapa" to="step-2">LAPA 的 LAQ</Ref> 就用 NSVQ 量化潜在动作，看中的主要是训练稳定、调参少。比较量化方案时也可以一起看 FSQ：它没有码本，天然不会坍塌，但离散空间是一张固定的网格，而不是学出来的结构。
+
+</Detail>
+
+<Pitfall title="不是数据增强">
+
+噪声的方向随机，是为了让量化变得可导而不得不付的代价，不是为了让解码器见更多样本。它的幅度被严格限定为真实量化误差，也会随训练变小，这和数据增强的出发点不同。
+
+</Pitfall>
+
+</Step>

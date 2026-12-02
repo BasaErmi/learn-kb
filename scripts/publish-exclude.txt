@@ -14,3 +14,4 @@ LAPO/
 LAPA/
 UniVLA/
 VQ-VAE/
+NSVQ/
